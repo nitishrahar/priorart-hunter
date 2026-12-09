@@ -1,0 +1,76 @@
+name: PriorArt-Hunter Pro CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d app_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db
+      LLM_PROVIDER: none
+      EMBEDDING_PROVIDER: local_e5
+      CONNECTOR_MODE: offline
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Push Drizzle schema to PostgreSQL
+        run: npx drizzle-kit push --force
+
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - name: TypeScript strict check
+        run: npm exec tsc -- --noEmit --pretty false
+
+      - name: Run Vitest verification suite
+        run: npx vitest run
+
+      - name: Production Next.js build
+        run: npm run build
+
+      - name: Runtime health & invariant smoke
+        run: |
+          nohup npx next start -p 3000 >/tmp/next.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/health
+          curl -fsS http://127.0.0.1:3000/api/contests >/dev/null
+          curl -fsS http://127.0.0.1:3000/api/hunt/US10397374B2 >/dev/null
+          curl -fsS http://127.0.0.1:3000/api/coverage/US10397374B2 >/dev/null
+          curl -fsS "http://127.0.0.1:3000/api/filing/US10397374B2?forum=PTAB&format=docx" -o /tmp/pack.docx
+          test -s /tmp/pack.docx
+          kill "$SERVER_PID" || true

@@ -1,0 +1,62 @@
+# PriorArt-Hunter Pro — one VPS, three containers, zero paid services.
+#
+#   docker compose -f infra/docker-compose.yml up -d
+#   docker compose -f infra/docker-compose.yml exec app npx drizzle-kit push
+#
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: priorart
+      POSTGRES_PASSWORD: priorart
+      POSTGRES_DB: priorart
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U priorart -d priorart"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://priorart:priorart@db:5432/priorart
+      # Deterministic by default — every hunt, test and export runs at $0.
+      LLM_PROVIDER: none
+      EMBEDDING_PROVIDER: local_e5
+      CONNECTOR_MODE: offline
+      WAYBACK_LIVE: "0"
+      EPO_WEEKLY_QUOTA_BYTES: "4200000000"
+      EPO_WEEKLY_USED_BYTES: "1370000000"
+      # LLM_PROVIDER=anthropic OPENAI_API_KEY=... etc. when you want them live.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      EPO_OPS_KEY: ${EPO_OPS_KEY:-}
+      USPTO_API_KEY: ${USPTO_API_KEY:-}
+    expose:
+      - "3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./tls:/etc/nginx/tls:ro
+
+volumes:
+  pgdata:

@@ -1,0 +1,37 @@
+# Secrets — never commit. DATABASE_URL, API keys and bot tokens live in
+# .env locally and in runtime secrets on Cloudflare/AWS.
+.env
+.env.*
+!.env.example
+
+# Build output
+node_modules/
+.next/
+.open-next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Wrangler / OpenNext
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Logs and tooling
+*.log
+npm-debug.log*
+.pnpm-debug.log*
+coverage/
+.vitest/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Test artefacts
+/tmp/
+playwright-report/
+test-results/
